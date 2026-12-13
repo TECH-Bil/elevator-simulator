@@ -7,7 +7,7 @@
 本项目目前有两个可以访问的地址：
 
 - GitHub Pages：https://TECH-Bil.github.io/elevator-simulator/
-- 自定义域名：[shturl.cc/NVeeyFbRftc4fJLdQIa](https://d.tech1145.dpdns.org/)
+- 自定义域名：(https://d.tech1145.dpdns.org/)
 
 如果自定义域名暂时无法打开，可能是 DNS 还在生效，可以先使用 GitHub Pages 地址。
 
