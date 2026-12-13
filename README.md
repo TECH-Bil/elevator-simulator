@@ -2,6 +2,15 @@
 
 单文件网页电梯模拟器，纯前端实现，无需后端或构建工具。
 
+## 访问地址
+
+本项目目前有两个可以访问的地址：
+
+- GitHub Pages：https://TECH-Bil.github.io/elevator-simulator/
+- 自定义域名：shturl.cc/NVeeyFbRftc4fJLdQIa
+
+如果自定义域名暂时无法打开，可能是 DNS 还在生效，可以先使用 GitHub Pages 地址。
+
 ## 功能
 
 - 8 层电梯模拟，轿厢在井道内逐层移动
@@ -15,7 +24,7 @@
 
 1. 下载本仓库
 2. 直接用浏览器打开 `index.html`
-3. 部署到 GitHub Pages 后，也可通过网页访问
+3. 也可以通过上面的任意一个在线地址访问
 
 ## 技术
 
@@ -23,7 +32,7 @@
 - Canvas 点阵渲染
 - 电梯请求队列与楼层调度
 
-## 协议
+## 开源协议
 
 本项目使用 **GPL-3.0-only** 许可证。
 
