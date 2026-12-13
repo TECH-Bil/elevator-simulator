@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电梯模拟器</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;min-height:100vh;background:#12151c;color:#e8ecf3;
+    font-family:system-ui,"Microsoft YaHei",sans-serif;
+    display:flex;justify-content:center;align-items:center;padding:14px;
+  }
+  .app{width:100%;max-width:380px}
+  .page{display:none}
+  .page.active{display:block}
+
+  .led-wrap{
+    width:156px;margin:0 auto 12px;
+    background:#0b0d12;border:1px solid #2a3040;border-radius:12px;
+    padding:8px;box-shadow:inset 0 0 26px #000;
+  }
+  .led-slot canvas{display:block;width:100%;height:auto}
+
+  /* 井道高度固定 320px，不再依赖 clientHeight */
+  .shaft{
+    position:relative;height:320px;background:#0b0d12;
+    border:1px solid #2a3040;border-radius:14px;overflow:hidden;margin-bottom:14px;
+  }
+  .gridline{position:absolute;left:0;right:0;height:1px;background:#161c27}
+  .floornum{
+    position:absolute;right:7px;font-size:10px;color:#2f3a4c;
+    transform:translateY(-50%);font-family:ui-monospace,monospace;
+  }
+  .car{
+    position:absolute;left:50%;width:78px;transform:translateX(-50%);
+    border:2px solid #5b6472;border-radius:4px;overflow:hidden;
+    background:#05070a;
+    box-shadow:0 0 14px rgba(255,59,48,.22),inset 0 0 12px #000;
+    /* 关键：去掉 CSS transition，改由 JS 每帧驱动 */
+  }
+  .cab{
+    position:absolute;inset:0;
+    background:
+      radial-gradient(ellipse at 50% 105%, rgba(255,255,255,.12), transparent 62%),
+      linear-gradient(180deg,#0a0d12,#141a24 68%,#1e2632);
+  }
+  .door{
+    position:absolute;top:0;bottom:0;width:50%;
+    background:linear-gradient(90deg,
+      #39404d 0%, #7b8494 7%, #4a525f 19%, #949dad 41%,
+      #5b6472 60%, #8f98a8 82%, #3b424e 100%);
+    box-shadow:inset 0 0 9px rgba(0,0,0,.65);
+    transition:transform .5s cubic-bezier(.4,0,.2,1);
+  }
+  .door.l{left:0;border-right:1px solid #070a0f}
+  .door.r{right:0;border-left:1px solid #070a0f}
+  .door.l.open{transform:translateX(-100%)}
+  .door.r.open{transform:translateX(100%)}
+  .car::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+    background:linear-gradient(180deg,#6b7280,#2b313c);
+  }
+
+  .pad{background:#171b24;border:1px solid #2a3040;border-radius:16px;padding:11px}
+  .floors{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .btn{
+    aspect-ratio:1;border-radius:50%;cursor:pointer;
+    border:2px solid #39435a;background:#1e2431;color:#cfd8e6;
+    font-size:13px;font-weight:600;font-family:inherit;
+    display:flex;align-items:center;justify-content:center;
+    gap:2px;transition:transform .12s,border-color .15s,color .15s,box-shadow .15s;
+  }
+  .btn:active{transform:scale(.93)}
+  .btn.on{
+    border-color:#ff3b30;color:#ff3b30;
+    box-shadow:0 0 12px rgba(255,59,48,.6),inset 0 0 8px rgba(255,59,48,.25);
+  }
+  .btn.sm{font-size:11px}
+  .fn{display:flex;gap:10px;margin-top:11px;justify-content:center}
+  .fn .btn{width:46px}
+  .back{display:flex}
+  .back .btn{width:100%;aspect-ratio:auto;padding:8px 0;border-radius:9px;font-size:11px}
+
+  .tri{
+    width:0;height:0;
+    border-top:5px solid transparent;
+    border-bottom:5px solid transparent;
+  }
+  .tri.to-left{border-right:6px solid currentColor}
+  .tri.to-right{border-left:6px solid currentColor}
+
+  .hall-panel{
+    width:190px;margin:0 auto;
+    background:linear-gradient(160deg,#2b313c,#191e27);
+    border:1px solid #39435a;border-radius:14px;padding:11px 10px 12px;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 30px rgba(0,0,0,.4);
+  }
+  .hall-tag{
+    font-size:10px;letter-spacing:2px;color:#5b6780;
+    text-align:center;margin:0 0 9px;font-family:ui-monospace,monospace;
+  }
+  .hall-floor{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+  .hall-call{display:flex;flex-direction:column;gap:9px;align-items:center;margin-bottom:9px}
+  .call-btn{
+    width:52px;aspect-ratio:1;border-radius:50%;cursor:pointer;
+    border:2px solid #4b5563;background:radial-gradient(circle at 35% 30%,#39414f,#161b23);
+    color:#9aa7bd;font-size:17px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+    transition:.15s;
+  }
+  .call-btn:active{transform:scale(.94)}
+  .call-btn.on{
+    border-color:#ff3b30;color:#ff3b30;
+    box-shadow:0 0 16px rgba(255,59,48,.7),inset 0 0 10px rgba(255,59,48,.3);
+  }
+  .call-btn:disabled{
+    opacity:.25;cursor:not-allowed;box-shadow:none;border-color:#333a47;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="page active" id="pageCab">
+    <div class="led-wrap led-slot"><canvas id="led1"></canvas></div>
+
+    <div class="shaft" id="shaft">
+      <div class="car" id="car">
+        <div class="cab"></div>
+        <div class="door l" id="doorL"></div>
+        <div class="door r" id="doorR"></div>
+      </div>
+    </div>
+
+    <div class="pad">
+      <div class="floors" id="floors"></div>
+      <div class="fn">
+        <button class="btn" id="openBtn" aria-label="开门">
+          <i class="tri to-left"></i><i class="tri to-right"></i>
+        </button>
+        <button class="btn" id="closeBtn" aria-label="关门">
+          <i class="tri to-right"></i><i class="tri to-left"></i>
+        </button>
+        <button class="btn" id="hallBtn">外呼</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="pageHall">
+    <div class="led-wrap led-slot"><canvas id="led2"></canvas></div>
+
+    <div class="hall-panel">
+      <p class="hall-tag" id="hallTag">HALL · 1F</p>
+      <div class="hall-floor" id="hallFloors"></div>
+      <div class="hall-call">
+        <button class="call-btn" id="callUp">▲</button>
+        <button class="call-btn" id="callDown">▼</button>
+      </div>
+      <div class="back">
+        <button class="btn" id="backBtn">返回</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ================= 参数 ================= */
+const FLOORS = 8;
+const SHAFT_H = 320;              // 与 CSS 固定高度一致
+const STEP = SHAFT_H / FLOORS;    // 每层 40px
+const COLS = 17, CELL = 9, GAP = 2;
+const ARROW_W = 11, ARROW_H = 11;
+const ARROW_ZONE = 13;
+const NUM_SCALE = 2;
+const NUM_W = 3 * NUM_SCALE, NUM_H = 5 * NUM_SCALE;
+const NUM_Y = ARROW_ZONE + 1;
+const ROWS = NUM_Y + NUM_H + 1;
+const W = COLS * CELL, H = ROWS * CELL;
+const dpr = Math.min(window.devicePixelRatio || 1, 2);
+const STATIC_DY = 1;
+
+/* ================= 3x5 点阵字模 ================= */
+const FONT = {
+  '0': ['111','101','101','101','111'],
+  '1': ['010','110','010','010','111'],
+  '2': ['111','001','111','100','111'],
+  '3': ['111','001','111','001','111'],
+  '4': ['101','101','111','001','001'],
+  '5': ['111','100','111','001','111'],
+  '6': ['111','100','111','101','111'],
+  '7': ['111','001','001','010','010'],
+  '8': ['111','101','111','101','111'],
+  '9': ['111','101','111','001','111']
+};
+
+function arrowBits(dir) {
+  const b = new Uint8Array(ARROW_W * ARROW_H);
+  const set = (x, y) => {
+    if (x >= 0 && x < ARROW_W && y >= 0 && y < ARROW_H) b[y * ARROW_W + x] = 1;
+  };
+  const c = 5;
+  set(c, 0);
+  for (let i = 1; i <= 5; i++) {
+    set(c - i, i);
+    set(c + i, i);
+    set(c, i);
+  }
+  for (let y = 6; y < ARROW_H; y++) set(c, y);
+  if (dir === 'down') {
+    const nb = new Uint8Array(ARROW_W * ARROW_H);
+    for (let y = 0; y < ARROW_H; y++)
+      for (let x = 0; x < ARROW_W; x++) nb[(ARROW_H - 1 - y) * ARROW_W + x] = b[y * ARROW_W + x];
+    return nb;
+  }
+  return b;
+}
+
+/* ================= 图层 ================= */
+function offscreen() {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  return c;
+}
+
+const bgLayer = (() => {
+  const c = offscreen();
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b0d12';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2a0a0a';
+  for (let r = 0; r < ROWS; r++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = col * CELL + GAP / 2, y = r * CELL + GAP / 2;
+      const w = CELL - GAP, h = CELL - GAP;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x, y, w, h, 2); else g.rect(x, y, w, h);
+      g.fill();
+    }
+  }
+  return c;
+})();
+
+function paintCell(g, col, row) {
+  const px = col * CELL + GAP / 2, py = row * CELL + GAP / 2;
+  const s = CELL - GAP;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(px, py, s, s, 2); else g.rect(px, py, s, s);
+  g.fill();
+}
+
+const arrowCache = new Map();
+function arrowLayer(dir, dy) {
+  const key = dir + '|' + dy;
+  if (arrowCache.has(key)) return arrowCache.get(key);
+  const bits = arrowBits(dir);
+  const c = offscreen();
+  const g = c.getContext('2d');
+  g.fillStyle = '#ff3b30';
+  g.shadowColor = '#ff3b30';
+  g.shadowBlur = 3;
+  const ox = Math.floor((COLS - ARROW_W) / 2);
+  for (let y = 0; y < ARROW_H; y++) {
+    for (let x = 0; x < ARROW_W; x++) {
+      if (!bits[y * ARROW_W + x]) continue;
+      const ty = dy + y;
+      if (ty < 0 || ty >= ARROW_ZONE) continue;
+      paintCell(g, ox + x, ty);
+    }
+  }
+  arrowCache.set(key, c);
+  return c;
+}
+
+const numCache = new Map();
+function numLayer(num) {
+  if (numCache.has(num)) return numCache.get(num);
+  const gl = FONT[num] || FONT['0'];
+  const c = offscreen();
+  const g = c.getContext('2d');
+  g.fillStyle = '#ff3b30';
+  g.shadowColor = '#ff3b30';
+  g.shadowBlur = 3;
+  const ox = Math.floor((COLS - NUM_W) / 2);
+  for (let ry = 0; ry < 5; ry++) {
+    for (let rx = 0; rx < 3; rx++) {
+      if (gl[ry][rx] !== '1') continue;
+      for (let sy = 0; sy < NUM_SCALE; sy++) {
+        for (let sx = 0; sx < NUM_SCALE; sx++) {
+          paintCell(g, ox + rx * NUM_SCALE + sx, NUM_Y + ry * NUM_SCALE + sy);
+        }
+      }
+    }
+  }
+  numCache.set(num, c);
+  return c;
+}
+
+function makeScreen(canvas) {
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.aspectRatio = W + '/' + H;
+  const g = canvas.getContext('2d');
+  return function draw(dir, num, dy) {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.drawImage(bgLayer, 0, 0);
+    if (dir) g.drawImage(arrowLayer(dir, dy), 0, 0);
+    g.drawImage(numLayer(num), 0, 0);
+  };
+}
+
+const drawScreen1 = makeScreen(document.getElementById('led1'));
+const drawScreen2 = makeScreen(document.getElementById('led2'));
+
+/* ================= 状态 ================= */
+const shaft = document.getElementById('shaft');
+const car = document.getElementById('car');
+const doorL = document.getElementById('doorL');
+const doorR = document.getElementById('doorR');
+const floorsPad = document.getElementById('floors');
+const hallFloorsEl = document.getElementById('hallFloors');
+const hallTag = document.getElementById('hallTag');
+const openBtn = document.getElementById('openBtn');
+const closeBtn = document.getElementById('closeBtn');
+const upBtn = document.getElementById('callUp');
+const downBtn = document.getElementById('callDown');
+
+let current = 1;
+let moving = false;
+let dirUp = true;
+let doorOpen = false;
+let pending = [];
+let doorTimer = null;
+let holdOpen = false;
+
+let hallFloor = 1;
+let hallCallDir = null;
+let hallClearTimer = null;
+
+let carBottom = 3;               // 轿厢底部像素位置，由动画驱动
+
+const DOOR_MS = 8000;
+
+/* 井道刻度（固定高度，不读 clientHeight） */
+function buildShaft() {
+  car.style.height = (STEP - 5) + 'px';
+  for (let i = 0; i < FLOORS; i++) {
+    const line = document.createElement('div');
+    line.className = 'gridline';
+    line.style.top = (SHAFT_H - (i + 1) * STEP) + 'px';
+    shaft.appendChild(line);
+    const n = document.createElement('div');
+    n.className = 'floornum';
+    n.textContent = i + 1;
+    n.style.top = (SHAFT_H - (i + 0.5) * STEP) + 'px';
+    shaft.appendChild(n);
+  }
+}
+
+function targetBottom() {
+  return (current - 1) * STEP + 3;
+}
+
+function snapCar() {
+  carBottom = targetBottom();
+  car.style.bottom = carBottom + 'px';
+}
+
+/* 每帧平滑追随目标楼层 */
+function animateCar() {
+  const t = targetBottom();
+  const diff = t - carBottom;
+  if (Math.abs(diff) < 0.4) {
+    carBottom = t;
+  } else {
+    carBottom += diff * 0.16;
+  }
+  car.style.bottom = carBottom + 'px';
+}
+
+/* 楼层按钮 */
+for (let f = 1; f <= FLOORS; f++) {
+  const b = document.createElement('button');
+  b.className = 'btn';
+  b.textContent = f;
+  b.dataset.floor = f;
+  b.addEventListener('click', () => { b.classList.add('on'); pressFloor(f); });
+  floorsPad.appendChild(b);
+}
+
+function pressFloor(f) {
+  if (f === current) { if (!moving) openDoor(); return; }
+  if (moving) { if (!pending.includes(f)) pending.push(f); return; }
+  if (doorOpen) {
+    if (!pending.includes(f)) pending.push(f);
+    if (!holdOpen) restartDoorTimer();
+    return;
+  }
+  go(f);
+}
+
+/* 外呼楼层选择 */
+for (let f = 1; f <= FLOORS; f++) {
+  const b = document.createElement('button');
+  b.className = 'btn sm';
+  b.textContent = f;
+  b.dataset.hall = f;
+  if (f === 1) b.classList.add('on');
+  b.addEventListener('click', () => {
+    hallFloor = f;
+    hallTag.textContent = 'HALL · ' + f + 'F';
+    document.querySelectorAll('[data-hall]').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    clearHallCall();
+    updateHallButtons();
+  });
+  hallFloorsEl.appendChild(b);
+}
+
+function updateHallButtons() {
+  upBtn.disabled = hallFloor >= FLOORS;
+  downBtn.disabled = hallFloor <= 1;
+}
+
+/* ================= 门 ================= */
+function restartDoorTimer() {
+  clearTimeout(doorTimer);
+  if (holdOpen) return;
+  doorTimer = setTimeout(() => closeDoor(true), DOOR_MS);
+}
+function openDoor() {
+  doorOpen = true;
+  doorL.classList.add('open');
+  doorR.classList.add('open');
+  restartDoorTimer();
+}
+function closeDoor(thenGo) {
+  if (holdOpen) return;
+  doorOpen = false;
+  doorL.classList.remove('open');
+  doorR.classList.remove('open');
+  clearTimeout(doorTimer);
+  if (thenGo) setTimeout(startNext, 420);
+}
+
+function beginHold(e) {
+  e.preventDefault();
+  holdOpen = true;
+  if (!moving) openDoor();
+  clearTimeout(doorTimer);
+}
+function endHold() {
+  holdOpen = false;
+  if (doorOpen) restartDoorTimer();
+}
+openBtn.addEventListener('pointerdown', beginHold);
+openBtn.addEventListener('pointerup', endHold);
+openBtn.addEventListener('pointercancel', endHold);
+openBtn.addEventListener('pointerleave', endHold);
+openBtn.addEventListener('click', e => { if (e.detail === 0 && !moving) openDoor(); });
+
+closeBtn.addEventListener('click', () => { if (doorOpen) closeDoor(true); });
+
+/* ================= 调度 ================= */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function startNext() {
+  if (moving || doorOpen || pending.length === 0) return;
+  const f = pending.shift();
+  if (f === current) { openDoor(); return; }
+  go(f);
+}
+
+async function go(floor) {
+  moving = true;
+  dirUp = floor > current;
+  while (current !== floor) {
+    current += dirUp ? 1 : -1;
+    await sleep(650);        // 轿厢位置由 rAF 每帧追随 current，不依赖页面可见
+  }
+  moving = false;
+  const b = document.querySelector('[data-floor="' + floor + '"]');
+  if (b) b.classList.remove('on');
+
+  if (floor === hallFloor) {
+    clearHallLight();
+    clearTimeout(hallClearTimer);
+    hallClearTimer = setTimeout(clearHallCall, 6000);
+  }
+
+  openDoor();
+}
+
+function clearHallLight() {
+  upBtn.classList.remove('on');
+  downBtn.classList.remove('on');
+}
+
+document.getElementById('hallBtn').addEventListener('click', () => {
+  document.getElementById('pageCab').classList.remove('active');
+  document.getElementById('pageHall').classList.add('active');
+});
+document.getElementById('backBtn').addEventListener('click', () => {
+  document.getElementById('pageHall').classList.remove('active');
+  document.getElementById('pageCab').classList.add('active');
+  snapCar();                 // 切回轿厢页，位置立刻对齐
+});
+
+/* ================= 外呼 ================= */
+function hallCall(dir) {
+  clearTimeout(hallClearTimer);
+  hallCallDir = dir;
+  upBtn.classList.toggle('on', dir === 'up');
+  downBtn.classList.toggle('on', dir === 'down');
+
+  if (current === hallFloor) {
+    if (!moving) openDoor();
+    clearHallLight();
+    hallClearTimer = setTimeout(clearHallCall, 5000);
+    return;
+  }
+  if (moving) return;
+  if (doorOpen) { closeDoor(false); setTimeout(() => go(hallFloor), 460); return; }
+  go(hallFloor);
+}
+
+function clearHallCall() {
+  hallCallDir = null;
+  clearHallLight();
+}
+
+upBtn.addEventListener('click', () => hallCall('up'));
+downBtn.addEventListener('click', () => hallCall('down'));
+updateHallButtons();
+
+/* ================= 箭头滚动 ================= */
+const PERIOD = ARROW_ZONE + ARROW_H;
+function arrowDy(dir, t) {
+  const k = Math.floor(t / 70) % PERIOD;
+  return dir === 'up' ? ARROW_ZONE - k : -ARROW_H + k;
+}
+
+/* ================= 主循环 ================= */
+function tick() {
+  const now = performance.now();
+  const num = String(current);
+
+  let dir = '';
+  if (moving) dir = dirUp ? 'up' : 'down';
+  else if (hallCallDir) dir = hallCallDir;
+
+  const dy = moving ? arrowDy(dir, now) : STATIC_DY;
+  drawScreen1(dir, num, dy);
+  drawScreen2(dir, num, dy);
+
+  animateCar();              // 轿厢每帧追随目标，不受 display:none 影响
+  requestAnimationFrame(tick);
+}
+
+/* ================= 启动 ================= */
+buildShaft();
+snapCar();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
